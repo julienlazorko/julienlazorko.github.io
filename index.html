@@ -363,7 +363,7 @@ $('#legend').onclick = e => {
 
 /* ================= positions des zones ================= */
 function groupCenters(dim){
-  const n = groups.length, R = 70 + 26*Math.sqrt(n), centers = {};
+  const n = groups.length, R = (dim === 3 ? 55 : 60) + 16*Math.sqrt(n), centers = {};
   groups.forEach((g,i)=>{
     if (n === 1){ centers[g.key] = {x:0,y:0,z:0}; return }
     if (dim === 3){
@@ -435,7 +435,7 @@ async function make3d(el){
       const grp = new THREE.Group();
       const mat = new THREE.SpriteMaterial({ map: tex, color: n.color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
       const sp = new THREE.Sprite(mat); const s = size(n); sp.scale.set(s, s, 1); grp.add(sp);
-      const label = new SpriteText(n.title, 3.2, '#e9e5f7');
+      const label = new SpriteText(n.title, 3.6, '#e9e5f7');
       label.fontFace = '-apple-system, Segoe UI, Roboto, sans-serif'; label.fontWeight = '600';
       label.material.depthWrite = false; label.material.transparent = true;
       label.position.y = -(s/2 + 2.6);
@@ -478,7 +478,20 @@ async function make3d(el){
       const s = new THREE.Sprite(m); const r = 60 + Math.sqrt(g.count)*22; s.scale.set(r, r, 1); s.position.set(c.x, c.y, c.z);
       scene.add(s); lobes.push(s);
       const t = new SpriteText(g.key.toUpperCase(), 7, g.color); t.fontWeight = '700'; t.material.opacity = .55; t.material.transparent = true; t.material.depthWrite = false;
-      t.position.set(c.x, c.y + r*0.42, c.z); scene.add(t); lobes.push(t); g.__lobe = { s, t, c };
+      t.position.set(c.x, c.y + r*0.42, c.z); scene.add(t); lobes.push(t); g.__lobe = { s, t, c: {...c} };
+    });
+  }
+  let tick = 0;
+  function moveLobes(){
+    const acc = {};
+    for (const n of G.graphData().nodes){ if (!isFinite(n.x)) continue; const a = acc[n.group] || (acc[n.group] = {x:0,y:0,z:0,k:0,pts:[]}); a.x+=n.x; a.y+=n.y; a.z+=n.z; a.k++; a.pts.push(n) }
+    groups.forEach(g=>{
+      const a = acc[g.key], L = g.__lobe; if (!a || !L) return;
+      const c = { x:a.x/a.k, y:a.y/a.k, z:a.z/a.k };
+      let spread = 0; a.pts.forEach(n=>{ spread = Math.max(spread, Math.hypot(n.x-c.x, n.y-c.y, n.z-c.z)) });
+      const r = Math.max(45, spread*2.4 + 20);
+      L.s.position.set(c.x, c.y, c.z); L.s.scale.set(r, r, 1);
+      L.t.position.set(c.x, c.y + Math.max(spread, 12) + 10, c.z); L.c = c;
     });
   }
 
@@ -503,7 +516,8 @@ async function make3d(el){
   ctl.addEventListener('end', ()=>{ clearTimeout(idle); idle = setTimeout(()=>{ if(!selected) ctl.autoRotate = true }, 12000) });
 
   let fitted = false;
-  G.onEngineStop(()=>{ if (!fitted){ fitted = true; G.zoomToFit(900, 30) } });
+  G.onEngineStop(()=>{ moveLobes(); if (!fitted){ fitted = true; G.zoomToFit(900, 30) } });
+  G.onEngineTick(()=>{ if (++tick % 6 === 0) moveLobes() });
   new ResizeObserver(()=>G.width(el.clientWidth).height(el.clientHeight)).observe(el);
 
   function flyTo(p, dist=110, ms=1300){
@@ -513,9 +527,9 @@ async function make3d(el){
   return {
     set(){
       const centers = groupCenters(3);
-      G.d3Force('cluster', clusterForce(centers, 0.07));
-      G.d3Force('charge').strength(-55);
-      G.d3Force('link').distance(38).strength(0.5);
+      G.d3Force('cluster', clusterForce(centers, 0.22));
+      G.d3Force('charge').strength(-45);
+      G.d3Force('link').distance(30).strength(l => l.source.group === l.target.group ? 0.6 : 0.12);
       fitted = false; G.graphData(graphData()); drawLobes(centers); applyHl();
     },
     select(id){
@@ -573,7 +587,7 @@ function make2d(el){
     hl = base ? neighbours(base.id) : focusGroup ? new Set(notes.filter(n=>n.group===focusGroup).map(n=>n.id)) : null;
   }
   return {
-    set(){ const c = groupCenters(2); G.d3Force('cluster', clusterForce(c, 0.06)); G.d3Force('charge').strength(-70); G.d3Force('link').distance(40);
+    set(){ const c = groupCenters(2); G.d3Force('cluster', clusterForce(c, 0.18)); G.d3Force('charge').strength(-70); G.d3Force('link').distance(40);
       fitted=false; G.graphData(graphData()) },
     select(id){ const n = G.graphData().nodes.find(x=>x.id===id); if(!n) return; selected=n; upd(); if(n.x!==undefined){ G.centerAt(n.x,n.y,800); G.zoom(3,800) } },
     clear(){ selected=null; upd() },
