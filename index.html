@@ -188,7 +188,7 @@ button.tag.on{border-color:var(--acc)}
 const CLIENT_ID = '593338878139-9im58o1o1pulkishaagjjhd32phvcikq.apps.googleusercontent.com';
 const SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
 const API = 'https://www.googleapis.com/drive/v3/files';
-const THREE_V = '0.170.0';
+const THREE_V = '0.181.0';
 const $ = s => document.querySelector(s);
 const isTouch = matchMedia('(pointer:coarse)').matches;
 
@@ -548,6 +548,7 @@ function make2d(el){
     .onNodeClick(n=>{ location.hash = 'note/' + n.id })
     .onBackgroundClick(()=>{ selected=null; focusGroup=null; renderLegend(); upd() })
     .nodeCanvasObject((n, ctx, scale)=>{
+      if (!isFinite(n.x) || !isFinite(n.y)) return;
       const r = size(n), on = !hl || hl.has(n.id);
       ctx.globalAlpha = on ? 1 : .15;
       const g = ctx.createRadialGradient(n.x,n.y,0,n.x,n.y,r*2.6);
@@ -561,7 +562,7 @@ function make2d(el){
       }
       ctx.globalAlpha = 1;
     })
-    .nodePointerAreaPaint((n,color,ctx)=>{ ctx.fillStyle=color; ctx.beginPath(); ctx.arc(n.x,n.y,size(n)+5,0,2*Math.PI); ctx.fill() })
+    .nodePointerAreaPaint((n,color,ctx)=>{ if (!isFinite(n.x)) return; ctx.fillStyle=color; ctx.beginPath(); ctx.arc(n.x,n.y,size(n)+5,0,2*Math.PI); ctx.fill() })
     .cooldownTicks(250)
     .autoPauseRedraw(false);
   let fitted = false;
