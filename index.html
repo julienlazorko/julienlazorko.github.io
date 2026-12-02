@@ -485,11 +485,11 @@ async function make3d(el){
   const recent = n => Date.now() - new Date(byId.get(n.id)?.modified || 0) < 3*86400000;
 
   const on = l => hl && hl.has(l.source.id) && hl.has(l.target.id);
-  const linkCol = l => !hl ? 'rgba(160,140,255,0.22)' : on(l) ? 'rgba(230,222,255,0.95)' : 'rgba(120,100,200,0.04)';
-  const linkW = l => on(l) ? 0.8 : 0;
+  const linkCol = l => !hl ? 'rgba(160,140,255,0.22)' : on(l) ? 'rgba(200,190,255,0.6)' : 'rgba(120,100,200,0.04)';
+  const linkW = l => on(l) ? 0.35 : 0;
   const linkP = l => hl ? (on(l) ? 4 : 0) : 1;
   const linkPS = l => on(l) ? 0.012 : (l.__spd || (l.__spd = 0.0015 + Math.random()*0.0035));
-  const linkPC = l => on(l) ? '#ffffff' : (l.source.color || '#c4b5fd');
+  const linkPC = l => on(l) ? '#e9e3ff' : (l.source.color || '#c4b5fd');
   let G;
   try{ G = new ForceGraph3D(el, { controlType: 'orbit' }); if (typeof G.graphData !== 'function') throw 0 }
   catch(e){ el.innerHTML = ''; G = ForceGraph3D({ controlType: 'orbit' })(el) }
@@ -515,7 +515,7 @@ async function make3d(el){
     .linkWidth(l=>linkW(l))
     .linkOpacity(0.6)
     .linkDirectionalParticles(l=>linkP(l))
-    .linkDirectionalParticleWidth(l => on(l) ? 1.9 : 1.1)
+    .linkDirectionalParticleWidth(l => on(l) ? 1.5 : 0.9)
     .linkDirectionalParticleSpeed(l=>linkPS(l))
     .linkDirectionalParticleColor(l=>linkPC(l))
     .onNodeHover(n => { if (isTouch) return; hover = n; el.style.cursor = n ? 'pointer' : ''; applyHl(); showCard(n) })
@@ -530,7 +530,7 @@ async function make3d(el){
   // lueur (bloom) sur ordinateur
   let bloom = null;
   if (Bloom && !isTouch && store.get('bloom', true)){
-    try{ bloom = new Bloom(new THREE.Vector2(el.clientWidth, el.clientHeight), 0.85, 0.55, 0.22); G.postProcessingComposer().addPass(bloom) }catch(e){ bloom = null }
+    try{ bloom = new Bloom(new THREE.Vector2(el.clientWidth, el.clientHeight), 0.6, 0.4, 0.32); G.postProcessingComposer().addPass(bloom) }catch(e){ bloom = null }
   }
 
   // étoiles sur deux couches
@@ -542,7 +542,7 @@ async function make3d(el){
     const p = new THREE.Points(geo, new THREE.PointsMaterial({ color, size:sz, map: tex, sizeAttenuation:true, transparent:true, opacity:op, depthWrite:false, blending: THREE.AdditiveBlending }));
     scene.add(p); return p;
   };
-  const stars1 = starLayer(1600, 1100, 2200, 7, .7, 0x9d94d8), stars2 = starLayer(500, 700, 1100, 9, .5, 0x6ec8ff);
+  const stars1 = starLayer(1500, 1100, 2200, 3.2, .45, 0x9d94d8), stars2 = starLayer(400, 700, 1100, 4, .35, 0x6ec8ff);
 
   // coquille du cerveau
   const shell = brainShell(THREE, tex); scene.add(shell);
@@ -554,11 +554,11 @@ async function make3d(el){
     lobes.forEach(o=>scene.remove(o)); lobes = [];
     groups.forEach(g=>{
       const c = centers[g.key]; if (!c) return;
-      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: g.color, transparent:true, opacity:.09, depthWrite:false, blending:THREE.AdditiveBlending }));
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: g.color, transparent:true, opacity:.06, depthWrite:false, blending:THREE.AdditiveBlending }));
       const r = 60 + Math.sqrt(g.count)*22; s.scale.set(r, r, 1); s.position.set(c.x, c.y, c.z);
       scene.add(s); lobes.push(s);
       const t = new SpriteText(g.key.toUpperCase(), 6.5, g.color); t.fontWeight = '700'; t.fontFace = '-apple-system, Segoe UI, sans-serif';
-      t.material.opacity = .5; t.material.transparent = true; t.material.depthWrite = false;
+      t.material.opacity = .38; t.material.transparent = true; t.material.depthWrite = false;
       t.position.set(c.x, c.y + r*0.42, c.z); scene.add(t); lobes.push(t); g.__lobe = { s, t, c: {...c} };
     });
   }
@@ -594,7 +594,7 @@ async function make3d(el){
       n.__core.material.opacity = lit ? (recent(n) ? 1 : .8) : 0.06;
       n.__label.material.opacity = lit ? 1 : 0.06;
       n.__label.visible = (hl ? hl.has(n.id) : (!manyLabels || n.deg >= 3));
-      n.__mult = base && n.id === base.id ? 1.7 : 1;
+      n.__mult = base && n.id === base.id ? 1.35 : 1;
     });
     G.linkColor(l=>linkCol(l)).linkWidth(l=>linkW(l)).linkDirectionalParticles(l=>linkP(l))
      .linkDirectionalParticleSpeed(l=>linkPS(l)).linkDirectionalParticleColor(l=>linkPC(l));
@@ -645,7 +645,7 @@ async function make3d(el){
   function tourStep(){
     if (!touring) return;
     const n = tourList[tourIdx++ % tourList.length];
-    selected = n; applyHl(); flyTo(n, 85, 2200); showCaption(n);
+    selected = n; applyHl(); flyTo(n, innerWidth < 700 ? 190 : 165, 2400); showCaption(n);
     tourTimer = setTimeout(tourStep, 5200);
   }
   function startTour(){
