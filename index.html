@@ -145,7 +145,7 @@ button.tag.on{border-color:var(--acc)}
   <div id="graph"></div>
 
   <div id="top">
-    <div id="brand" class="glass"><img src="icon-192.png" alt="">Cer<b>veau</b></div>
+    <div id="brand" class="glass"><img src="icon-192.png" alt=""><span>Cer<b>veau</b></span></div>
     <div id="searchBox">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
       <input id="q" class="glass" type="search" placeholder="Chercher une note…" autocomplete="off" enterkeyhint="go">
@@ -677,7 +677,8 @@ $('#tagbar').onclick = e => { const b = e.target.closest('.tag'); if (!b) return
 /* ================= lecture d'une note ================= */
 function openNote(id){
   const n = byId.get(id); if (!n) return;
-  const body = n.meta.body.replace(WIKI, (m, t, h, alias)=>{
+  let raw = n.meta.body.replace(/^\s*\\?#\s+(.+)\n/, (m, h) => h.trim().toLowerCase() === n.title.toLowerCase() ? '' : m);
+  const body = raw.replace(WIKI, (m, t, h, alias)=>{
     const tgt = byTitle.get(t.trim().toLowerCase()), label = esc((alias || t).trim());
     return tgt ? `<a href="#note/${tgt.id}" class="wl">${label}</a>` : `<a class="wl miss">${label}</a>`;
   });
