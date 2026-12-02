@@ -134,6 +134,32 @@ button.tag.on{border-color:var(--acc)}
 #loader .ring{width:46px;height:46px;border-radius:50%;border:3px solid rgba(167,139,250,.2);border-top-color:var(--acc);animation:spin 1s linear infinite}
 #loader p{color:var(--muted);margin:0;font-size:14px}
 
+
+/* boutons flottants */
+#fab{position:absolute;right:12px;bottom:calc(var(--safe-bot) + 100px);z-index:4;display:flex;flex-direction:column;gap:8px}
+#fab .ibtn.on{color:#120f22;background:var(--acc)}
+/* carte de survol */
+#card{position:fixed;z-index:7;display:none;width:280px;padding:12px 14px;border-radius:14px;pointer-events:none;font-size:13.5px}
+#card b{display:block;font-size:15.5px;margin:2px 0 4px}
+#card p{margin:0 0 6px;color:#c9c3de;line-height:1.45}
+.z{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.7px}
+.z i{width:7px;height:7px;border-radius:50%}
+/* légende de la visite guidée */
+#caption{position:absolute;left:50%;bottom:calc(var(--safe-bot) + 84px);z-index:5;width:min(520px,calc(100vw - 24px));
+  transform:translate(-50%,20px);opacity:0;pointer-events:none;padding:14px 18px;border-radius:18px;transition:opacity .6s,transform .6s;cursor:pointer}
+#caption.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+#caption b{display:block;font-size:20px;margin:3px 0 4px}
+#caption p{margin:0;color:#c9c3de;font-size:14px;line-height:1.45}
+#caption span{display:block;margin-top:8px;font-size:12px;color:var(--acc2)}
+/* écran d'ouverture */
+#intro{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;text-align:center;opacity:0;transition:opacity 1.2s}
+#intro.show{opacity:1}
+#intro h2{margin:0;font-size:clamp(44px,9vw,92px);font-weight:800;letter-spacing:-1.5px;line-height:1;
+  background:linear-gradient(120deg,#fff 0%,#c4b5fd 40%,#38bdf8 75%,#a78bfa 100%);-webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 0 30px rgba(167,139,250,.55))}
+#intro p{margin:14px 0 0;color:#cfc8ea;font-size:clamp(14px,2.6vw,17px);letter-spacing:.4px}
+#intro p b{color:#fff}
+
 @media (min-width:900px){
   body.reading #note{left:auto;width:min(46vw,720px);border-left:1px solid var(--line);box-shadow:-30px 0 60px #000a;background:rgba(14,12,24,.94);backdrop-filter:blur(10px)}
   #note .btnClose2{display:none}
@@ -156,6 +182,13 @@ button.tag.on{border-color:var(--acc)}
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-2.6-6.4L21 8"/><path d="M21 3v5h-5"/></svg></button>
   </div>
   <div id="legend"></div>
+  <div id="fab">
+    <button class="ibtn glass" id="btnTour" title="Visite guidée" aria-label="Visite guidée"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l10.5-6.5z"/></svg></button>
+    <button class="ibtn glass" id="btnCenter" title="Recentrer" aria-label="Recentrer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
+  </div>
+  <div id="card" class="glass"></div>
+  <div id="caption" class="glass"></div>
+  <div id="intro"><h2>Cerveau</h2><p id="introStats"></p></div>
   <div id="hint">Glisse pour tourner · pince pour zoomer · touche un point</div>
   <div id="status"></div>
 
@@ -403,70 +436,117 @@ async function load3d(){
     import(`https://esm.sh/3d-force-graph@1${dep}`),
     import(`https://esm.sh/three-spritetext@1${dep}`)
   ]);
-  lib3d = { THREE, ForceGraph3D: FG.default, SpriteText: ST.default };
+  let Bloom = null;
+  try{ Bloom = (await import(`https://esm.sh/three@${THREE_V}/examples/jsm/postprocessing/UnrealBloomPass.js`)).UnrealBloomPass }catch(e){}
+  lib3d = { THREE, ForceGraph3D: FG.default, SpriteText: ST.default, Bloom };
   return lib3d;
 }
-function glowTexture(THREE){
+function glowTexture(THREE, hard){
   const c = document.createElement('canvas'); c.width = c.height = 128;
   const g = c.getContext('2d'), gr = g.createRadialGradient(64,64,0,64,64,64);
-  gr.addColorStop(0,'rgba(255,255,255,1)'); gr.addColorStop(.18,'rgba(255,255,255,.95)');
-  gr.addColorStop(.35,'rgba(255,255,255,.35)'); gr.addColorStop(1,'rgba(255,255,255,0)');
+  if (hard){ gr.addColorStop(0,'rgba(255,255,255,1)'); gr.addColorStop(.25,'rgba(255,255,255,.9)'); gr.addColorStop(.32,'rgba(255,255,255,0)') }
+  else { gr.addColorStop(0,'rgba(255,255,255,1)'); gr.addColorStop(.16,'rgba(255,255,255,.9)'); gr.addColorStop(.34,'rgba(255,255,255,.32)'); gr.addColorStop(1,'rgba(255,255,255,0)') }
   g.fillStyle = gr; g.fillRect(0,0,128,128);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
+// nuage de points en forme de cerveau (deux hémisphères plissés + cervelet)
+function brainShell(THREE, tex){
+  const pts = [], cols = [], N = isTouch ? 2600 : 4200;
+  const c1 = new THREE.Color('#7c6cff'), c2 = new THREE.Color('#38bdf8'), tmp = new THREE.Color();
+  for (let i = 0; i < N; i++){
+    const u = Math.random()*2-1, th = Math.random()*Math.PI*2, s = Math.sqrt(1-u*u);
+    let x = s*Math.cos(th), y = u, z = s*Math.sin(th);
+    const cereb = i < N*0.09;
+    if (cereb){
+      x = x*0.42; y = y*0.2 - 0.48; z = z*0.3 - 0.62;
+    } else {
+      const side = i % 2 ? 1 : -1;
+      if (x*side < -0.15) x = -x;                      // garder la face externe
+      const fold = 1 + 0.055*Math.sin(11*y + 5*z) * Math.sin(9*z + 3*x) + 0.03*Math.sin(23*y*z);
+      x = (x*0.5 + 0.06) * fold * side * (x*side < 0 ? 0.25 : 1);
+      y = y*0.58*fold; z = z*0.82*fold;
+      if (y < -0.25) y = -0.25 + (y+0.25)*0.55;        // base plus plate
+    }
+    pts.push(x, y, z);
+    tmp.copy(c1).lerp(c2, (z+1)/2); cols.push(tmp.r, tmp.g, tmp.b);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+  const mat = new THREE.PointsMaterial({ size: 3.2, map: tex, vertexColors: true, transparent: true, opacity: 0.0, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true });
+  return new THREE.Points(geo, mat);
+}
 async function make3d(el){
-  const { THREE, ForceGraph3D, SpriteText } = await load3d();
-  const tex = glowTexture(THREE);
-  let hl = null, hover = null, selected = null;
+  const { THREE, ForceGraph3D, SpriteText, Bloom } = await load3d();
+  const tex = glowTexture(THREE), core = glowTexture(THREE, true);
+  let hl = null, hover = null, selected = null, touring = false;
   const manyLabels = notes.length > 160;
   const size = n => 7 + Math.sqrt(n.deg) * 4.5;
+  const recent = n => Date.now() - new Date(byId.get(n.id)?.modified || 0) < 3*86400000;
 
   const on = l => hl && hl.has(l.source.id) && hl.has(l.target.id);
-  const linkCol = l => !hl ? 'rgba(160,140,255,0.28)' : on(l) ? 'rgba(220,210,255,0.9)' : 'rgba(120,100,200,0.05)';
-  const linkW = l => on(l) ? 0.7 : 0;
-  const linkP = l => on(l) ? 3 : 0;
+  const linkCol = l => !hl ? 'rgba(160,140,255,0.22)' : on(l) ? 'rgba(230,222,255,0.95)' : 'rgba(120,100,200,0.04)';
+  const linkW = l => on(l) ? 0.8 : 0;
+  const linkP = l => hl ? (on(l) ? 4 : 0) : 1;
+  const linkPS = l => on(l) ? 0.012 : (l.__spd || (l.__spd = 0.0015 + Math.random()*0.0035));
+  const linkPC = l => on(l) ? '#ffffff' : (l.source.color || '#c4b5fd');
   let G;
   try{ G = new ForceGraph3D(el, { controlType: 'orbit' }); if (typeof G.graphData !== 'function') throw 0 }
   catch(e){ el.innerHTML = ''; G = ForceGraph3D({ controlType: 'orbit' })(el) }
-  G.backgroundColor('#07060d')
+  G.backgroundColor('#05040b')
     .showNavInfo(false)
     .nodeLabel(()=> '')
     .nodeThreeObject(n => {
       const grp = new THREE.Group();
-      const mat = new THREE.SpriteMaterial({ map: tex, color: n.color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
-      const sp = new THREE.Sprite(mat); const s = size(n); sp.scale.set(s, s, 1); grp.add(sp);
-      const label = new SpriteText(n.title, 3.6, '#e9e5f7');
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: n.color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+      const s = size(n); sp.scale.set(s, s, 1); grp.add(sp);
+      const cr = new THREE.Sprite(new THREE.SpriteMaterial({ map: core, color: recent(n) ? '#ffffff' : n.color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: recent(n) ? 1 : .8 }));
+      cr.scale.set(s*.55, s*.55, 1); grp.add(cr);
+      const label = new SpriteText(n.title, 3.6, '#e4dff5');
       label.fontFace = '-apple-system, Segoe UI, Roboto, sans-serif'; label.fontWeight = '600';
       label.material.depthWrite = false; label.material.transparent = true;
       label.position.y = -(s/2 + 2.6);
       label.visible = !manyLabels || n.deg >= 3;
       grp.add(label);
-      n.__sp = sp; n.__label = label;
+      n.__sp = sp; n.__core = cr; n.__label = label; n.__phase = Math.random()*6.28; n.__mult = 1;
       return grp;
     })
     .linkColor(l=>linkCol(l))
     .linkWidth(l=>linkW(l))
     .linkOpacity(0.6)
     .linkDirectionalParticles(l=>linkP(l))
-    .linkDirectionalParticleWidth(1.6)
-    .linkDirectionalParticleSpeed(0.006)
-    .linkDirectionalParticleColor(() => '#e9e5ff')
-    .onNodeHover(n => { if (isTouch) return; hover = n; el.style.cursor = n ? 'pointer' : ''; applyHl() })
-    .onNodeClick(n => { location.hash = 'note/' + n.id })
-    .onBackgroundClick(() => { selected = null; focusGroup = null; renderLegend(); applyHl() })
+    .linkDirectionalParticleWidth(l => on(l) ? 1.9 : 1.1)
+    .linkDirectionalParticleSpeed(l=>linkPS(l))
+    .linkDirectionalParticleColor(l=>linkPC(l))
+    .onNodeHover(n => { if (isTouch) return; hover = n; el.style.cursor = n ? 'pointer' : ''; applyHl(); showCard(n) })
+    .onNodeClick(n => { stopTour(); location.hash = 'note/' + n.id })
+    .onBackgroundClick(() => { stopTour(); selected = null; focusGroup = null; renderLegend(); applyHl() })
     .cooldownTime(6000)
     .warmupTicks(40);
 
-  const renderer = G.renderer(); renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-  const scene = G.scene();
+  const renderer = G.renderer(); renderer.setPixelRatio(Math.min(devicePixelRatio, isTouch ? 2 : 1.75));
+  const scene = G.scene(), camera = G.camera();
 
-  // poussière d'étoiles
-  const starGeo = new THREE.BufferGeometry(), N = 1400, pos = new Float32Array(N*3);
-  for (let i=0;i<N;i++){ const r = 900 + Math.random()*900, th = Math.random()*Math.PI*2, ph = Math.acos(2*Math.random()-1);
-    pos[i*3]=r*Math.sin(ph)*Math.cos(th); pos[i*3+1]=r*Math.sin(ph)*Math.sin(th); pos[i*3+2]=r*Math.cos(ph) }
-  starGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color:0x8f86c8, size:2.2, sizeAttenuation:true, transparent:true, opacity:.55, depthWrite:false }));
-  scene.add(stars);
+  // lueur (bloom) sur ordinateur
+  let bloom = null;
+  if (Bloom && !isTouch && store.get('bloom', true)){
+    try{ bloom = new Bloom(new THREE.Vector2(el.clientWidth, el.clientHeight), 0.85, 0.55, 0.22); G.postProcessingComposer().addPass(bloom) }catch(e){ bloom = null }
+  }
+
+  // étoiles sur deux couches
+  const starLayer = (N, rMin, rMax, sz, op, color) => {
+    const geo = new THREE.BufferGeometry(), pos = new Float32Array(N*3);
+    for (let i=0;i<N;i++){ const r = rMin + Math.random()*(rMax-rMin), th = Math.random()*Math.PI*2, ph = Math.acos(2*Math.random()-1);
+      pos[i*3]=r*Math.sin(ph)*Math.cos(th); pos[i*3+1]=r*Math.sin(ph)*Math.sin(th); pos[i*3+2]=r*Math.cos(ph) }
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const p = new THREE.Points(geo, new THREE.PointsMaterial({ color, size:sz, map: tex, sizeAttenuation:true, transparent:true, opacity:op, depthWrite:false, blending: THREE.AdditiveBlending }));
+    scene.add(p); return p;
+  };
+  const stars1 = starLayer(1600, 1100, 2200, 7, .7, 0x9d94d8), stars2 = starLayer(500, 700, 1100, 9, .5, 0x6ec8ff);
+
+  // coquille du cerveau
+  const shell = brainShell(THREE, tex); scene.add(shell);
+  let shellTarget = 0;
 
   // nuages colorés derrière chaque zone (effet "lobes")
   let lobes = [];
@@ -474,17 +554,19 @@ async function make3d(el){
     lobes.forEach(o=>scene.remove(o)); lobes = [];
     groups.forEach(g=>{
       const c = centers[g.key]; if (!c) return;
-      const m = new THREE.SpriteMaterial({ map: tex, color: g.color, transparent:true, opacity:.10, depthWrite:false, blending:THREE.AdditiveBlending });
-      const s = new THREE.Sprite(m); const r = 60 + Math.sqrt(g.count)*22; s.scale.set(r, r, 1); s.position.set(c.x, c.y, c.z);
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: g.color, transparent:true, opacity:.09, depthWrite:false, blending:THREE.AdditiveBlending }));
+      const r = 60 + Math.sqrt(g.count)*22; s.scale.set(r, r, 1); s.position.set(c.x, c.y, c.z);
       scene.add(s); lobes.push(s);
-      const t = new SpriteText(g.key.toUpperCase(), 7, g.color); t.fontWeight = '700'; t.material.opacity = .55; t.material.transparent = true; t.material.depthWrite = false;
+      const t = new SpriteText(g.key.toUpperCase(), 6.5, g.color); t.fontWeight = '700'; t.fontFace = '-apple-system, Segoe UI, sans-serif';
+      t.material.opacity = .5; t.material.transparent = true; t.material.depthWrite = false;
       t.position.set(c.x, c.y + r*0.42, c.z); scene.add(t); lobes.push(t); g.__lobe = { s, t, c: {...c} };
     });
   }
-  let tick = 0;
+  let tick = 0, bounds = { c:{x:0,y:0,z:0}, r:120 };
   function moveLobes(){
-    const acc = {};
-    for (const n of G.graphData().nodes){ if (!isFinite(n.x)) continue; const a = acc[n.group] || (acc[n.group] = {x:0,y:0,z:0,k:0,pts:[]}); a.x+=n.x; a.y+=n.y; a.z+=n.z; a.k++; a.pts.push(n) }
+    const acc = {}; let all = {x:0,y:0,z:0,k:0};
+    const nodes = G.graphData().nodes;
+    for (const n of nodes){ if (!isFinite(n.x)) continue; const a = acc[n.group] || (acc[n.group] = {x:0,y:0,z:0,k:0,pts:[]}); a.x+=n.x; a.y+=n.y; a.z+=n.z; a.k++; a.pts.push(n); all.x+=n.x; all.y+=n.y; all.z+=n.z; all.k++ }
     groups.forEach(g=>{
       const a = acc[g.key], L = g.__lobe; if (!a || !L) return;
       const c = { x:a.x/a.k, y:a.y/a.k, z:a.z/a.k };
@@ -493,6 +575,13 @@ async function make3d(el){
       L.s.position.set(c.x, c.y, c.z); L.s.scale.set(r, r, 1);
       L.t.position.set(c.x, c.y + Math.max(spread, 12) + 10, c.z); L.c = c;
     });
+    if (all.k){
+      const c = { x:all.x/all.k, y:all.y/all.k, z:all.z/all.k }; let r = 0;
+      nodes.forEach(n=>{ if (isFinite(n.x)) r = Math.max(r, Math.hypot(n.x-c.x, n.y-c.y, n.z-c.z)) });
+      bounds = { c, r: Math.max(r, 60) };
+      const k = bounds.r * 1.22;
+      shell.position.set(c.x, c.y, c.z); shell.scale.set(k*1.05, k, k*1.05);
+    }
   }
 
   function applyHl(){
@@ -500,30 +589,76 @@ async function make3d(el){
     hl = base ? neighbours(base.id) : focusGroup ? new Set(notes.filter(n=>n.group===focusGroup).map(n=>n.id)) : null;
     G.graphData().nodes.forEach(n=>{
       if (!n.__sp) return;
-      const on = !hl || hl.has(n.id);
-      n.__sp.material.opacity = on ? 1 : 0.12;
-      n.__label.material.opacity = on ? 1 : 0.08;
+      const lit = !hl || hl.has(n.id);
+      n.__sp.material.opacity = lit ? 1 : 0.1;
+      n.__core.material.opacity = lit ? (recent(n) ? 1 : .8) : 0.06;
+      n.__label.material.opacity = lit ? 1 : 0.06;
       n.__label.visible = (hl ? hl.has(n.id) : (!manyLabels || n.deg >= 3));
-      const s = size(n) * (base && n.id === base.id ? 1.6 : 1); n.__sp.scale.set(s, s, 1);
+      n.__mult = base && n.id === base.id ? 1.7 : 1;
     });
-    G.linkColor(l=>linkCol(l)).linkWidth(l=>linkW(l)).linkDirectionalParticles(l=>linkP(l));
+    G.linkColor(l=>linkCol(l)).linkWidth(l=>linkW(l)).linkDirectionalParticles(l=>linkP(l))
+     .linkDirectionalParticleSpeed(l=>linkPS(l)).linkDirectionalParticleColor(l=>linkPC(l));
   }
+
+  // animation continue : respiration des notes, scintillement, apparition du cerveau
+  let raf, t0 = performance.now(), alive = true;
+  const loop = () => {
+    if (!alive) return;
+    const t = (performance.now() - t0) / 1000;
+    for (const n of G.graphData().nodes){
+      if (!n.__sp) continue;
+      const hub = n.deg >= 3 ? 0.09 : 0.035;
+      const s = size(n) * n.__mult * (1 + hub*Math.sin(t*1.7 + n.__phase));
+      n.__sp.scale.set(s, s, 1); n.__core.scale.set(s*.55, s*.55, 1);
+    }
+    const m = shell.material; m.opacity += ((hl ? 0.05 : shellTarget) - m.opacity) * 0.04;
+    shell.rotation.y = Math.sin(t*0.05)*0.05;
+    stars1.rotation.y = t*0.004; stars2.rotation.y = -t*0.006;
+    raf = requestAnimationFrame(loop);
+  };
+  loop();
 
   // rotation douce tant qu'on ne touche à rien
   const ctl = G.controls();
   ctl.autoRotate = true; ctl.autoRotateSpeed = 0.35; ctl.enableDamping = true; ctl.dampingFactor = 0.08;
-  let idle; ctl.addEventListener('start', ()=>{ ctl.autoRotate = false; clearTimeout(idle); $('#hint').style.opacity = 0 });
-  ctl.addEventListener('end', ()=>{ clearTimeout(idle); idle = setTimeout(()=>{ if(!selected) ctl.autoRotate = true }, 12000) });
+  let idle; ctl.addEventListener('start', ()=>{ stopTour(); ctl.autoRotate = false; clearTimeout(idle); $('#hint').style.opacity = 0 });
+  ctl.addEventListener('end', ()=>{ clearTimeout(idle); idle = setTimeout(()=>{ if(!selected && !touring) ctl.autoRotate = true }, 12000) });
 
-  let fitted = false;
-  G.onEngineStop(()=>{ moveLobes(); if (!fitted){ fitted = true; G.zoomToFit(900, 30) } });
+  // entrée cinématique
+  let fitted = false, intro = true;
+  camera.position.set(0, 260, 2600);
+  G.onEngineStop(()=>{ moveLobes(); if (!fitted){ fitted = true; overview(intro ? 2600 : 900); intro = false; shellTarget = 0.16 } });
   G.onEngineTick(()=>{ if (++tick % 6 === 0) moveLobes() });
-  new ResizeObserver(()=>G.width(el.clientWidth).height(el.clientHeight)).observe(el);
+  new ResizeObserver(()=>{ G.width(el.clientWidth).height(el.clientHeight); bloom?.setSize?.(el.clientWidth, el.clientHeight) }).observe(el);
 
-  function flyTo(p, dist=110, ms=1300){
-    const h = Math.hypot(p.x, p.y, p.z) || 1, r = 1 + dist / h;
-    G.cameraPosition({ x:p.x*r, y:p.y*r, z:p.z*r }, p, ms);
+  function overview(ms=1200){
+    const c = bounds.c, d = bounds.r * (innerWidth < 700 ? 3.1 : 2.35) + 40;
+    G.cameraPosition({ x:c.x + d*0.25, y:c.y + d*0.18, z:c.z + d }, c, ms);
   }
+  function flyTo(p, dist=110, ms=1300){
+    const cam = camera.position, dx = cam.x-p.x, dy = cam.y-p.y, dz = cam.z-p.z, h = Math.hypot(dx,dy,dz) || 1;
+    G.cameraPosition({ x:p.x + dx/h*dist, y:p.y + dy/h*dist, z:p.z + dz/h*dist }, { x:p.x, y:p.y, z:p.z }, ms);
+  }
+
+  // visite guidée : la caméra passe d'une note importante à l'autre
+  let tourTimer = null, tourList = [], tourIdx = 0;
+  function tourStep(){
+    if (!touring) return;
+    const n = tourList[tourIdx++ % tourList.length];
+    selected = n; applyHl(); flyTo(n, 85, 2200); showCaption(n);
+    tourTimer = setTimeout(tourStep, 5200);
+  }
+  function startTour(){
+    tourList = [...G.graphData().nodes].sort((a,b)=>b.deg-a.deg).slice(0, Math.min(12, notes.length));
+    if (!tourList.length) return;
+    touring = true; tourIdx = 0; ctl.autoRotate = false; $('#btnTour').classList.add('on'); tourStep();
+  }
+  function stopTour(){
+    if (!touring) return;
+    touring = false; clearTimeout(tourTimer); $('#btnTour').classList.remove('on'); hideCaption();
+    selected = null; applyHl();
+  }
+
   return {
     set(){
       const centers = groupCenters(3);
@@ -537,16 +672,38 @@ async function make3d(el){
       selected = n; ctl.autoRotate = false; applyHl();
       if (n.x !== undefined) flyTo(n, innerWidth >= 900 ? 120 : 95);
     },
-    clear(){ selected = null; applyHl() },
+    clear(){ if (!touring){ selected = null; applyHl() } },
     focusGroup(key){
-      selected = null; applyHl();
+      stopTour(); selected = null; applyHl();
       const g = groups.find(x=>x.key===key);
       if (g && g.__lobe){ ctl.autoRotate = false; flyTo(g.__lobe.c, 170 + Math.sqrt(g.count)*25) }
-      else G.zoomToFit(900, 30);
+      else overview();
     },
-    destroy(){ G._destructor ? G._destructor() : null; el.innerHTML = '' }
+    recenter(){ stopTour(); selected = null; focusGroup = null; renderLegend(); applyHl(); overview(1400); setTimeout(()=>ctl.autoRotate = true, 1500) },
+    tour(){ touring ? stopTour() : startTour() },
+    destroy(){ alive = false; cancelAnimationFrame(raf); stopTour(); G._destructor ? G._destructor() : null; el.innerHTML = '' }
   };
 }
+
+/* ================= petites cartes (survol, visite) ================= */
+const snippet = (n, len=140) => n.meta.body.replace(/!?\\?\[\\?\[([^\]|]+)(\|[^\]]*)?\\?\]\\?\]/g,'$1').replace(/[#>*_`\[\]\\|-]/g,' ').replace(/\s+/g,' ').trim().slice(0,len);
+let mouse = {x:0,y:0};
+addEventListener('pointermove', e=>{ mouse = {x:e.clientX, y:e.clientY}; const c = $('#card'); if (c.style.display==='block'){ c.style.left = Math.min(mouse.x+18, innerWidth-300)+'px'; c.style.top = Math.min(mouse.y+18, innerHeight-140)+'px' } });
+function showCard(gn){
+  const c = $('#card');
+  if (!gn){ c.style.display = 'none'; return }
+  const n = byId.get(gn.id); if (!n) return;
+  c.innerHTML = `<div class="z"><i style="background:${colorOf(n.group)}"></i>${esc(n.folder||'Racine')}</div><b>${esc(n.title)}</b><p>${esc(snippet(n))}</p><div class="z">${n.deg} lien${n.deg>1?'s':''} · cité par ${n.back.length}</div>`;
+  c.style.left = Math.min(mouse.x+18, innerWidth-300)+'px'; c.style.top = Math.min(mouse.y+18, innerHeight-140)+'px';
+  c.style.display = 'block';
+}
+function showCaption(gn){
+  const n = byId.get(gn.id); if (!n) return; const c = $('#caption');
+  c.innerHTML = `<div class="z"><i style="background:${colorOf(n.group)}"></i>${esc(n.folder||'Racine')}</div><b>${esc(n.title)}</b><p>${esc(snippet(n, 160))}</p><span>Touche pour ouvrir</span>`;
+  c.onclick = () => { location.hash = 'note/' + n.id };
+  c.classList.remove('show'); void c.offsetWidth; c.classList.add('show');
+}
+function hideCaption(){ $('#caption').classList.remove('show') }
 
 /* ================= toile 2D (secours, plus légère) ================= */
 function make2d(el){
@@ -591,12 +748,20 @@ function make2d(el){
       fitted=false; G.graphData(graphData()) },
     select(id){ const n = G.graphData().nodes.find(x=>x.id===id); if(!n) return; selected=n; upd(); if(n.x!==undefined){ G.centerAt(n.x,n.y,800); G.zoom(3,800) } },
     clear(){ selected=null; upd() },
+    recenter(){ selected=null; focusGroup=null; renderLegend(); upd(); G.zoomToFit(800, 50) },
+    tour(){},
     focusGroup(){ selected=null; upd(); if(focusGroup){ const c = groupCenters(2)[focusGroup]; G.centerAt(c.x,c.y,800); G.zoom(2.2,800) } else G.zoomToFit(600,50) },
     destroy(){ G._destructor ? G._destructor() : null; el.innerHTML='' }
   };
 }
 
-let building = null;
+let building = null, introDone = false;
+function playIntro(){
+  const g = groups.length, l = links.length;
+  $('#introStats').innerHTML = `<b>${notes.length}</b> notes · <b>${l}</b> connexions · <b>${g}</b> zone${g>1?'s':''}`;
+  const el = $('#intro'); el.classList.add('show');
+  setTimeout(()=>el.classList.remove('show'), 3200);
+}
 async function buildGraph(){
   const el = $('#graph');
   $('#modeLbl').textContent = mode === '3d' ? '3D' : '2D';
@@ -611,7 +776,9 @@ async function buildGraph(){
       view.mode = mode;
     }
     view.set();
+    $('#btnTour').style.display = mode === '3d' ? '' : 'none';
     hideLoader();
+    if (!introDone){ introDone = true; playIntro() }
   })();
   building = job; await job;
 }
@@ -715,7 +882,7 @@ function setTab(t){
   tab = t;
   $('#tabGraph').classList.toggle('on', t==='graph'); $('#tabList').classList.toggle('on', t==='list');
   $('#list').style.display = t==='list' ? 'block' : 'none';
-  ['#legend','#hint','#btnMode'].forEach(s=>$(s).style.visibility = t==='graph' ? 'visible' : 'hidden');
+  ['#legend','#hint','#btnMode','#fab'].forEach(s=>$(s).style.visibility = t==='graph' ? 'visible' : 'hidden');
 }
 function route(){
   let m;
@@ -725,6 +892,8 @@ function route(){
 }
 $('#btnSync').onclick = () => tokenValid() ? sync() : login();
 $('#btnLogin').onclick = login;
+$('#btnCenter').onclick = () => view?.recenter();
+$('#btnTour').onclick = () => view?.tour();
 $('#btnMode').onclick = () => { mode = mode === '3d' ? '2d' : '3d'; store.set('mode', mode); buildGraph() };
 $('#tabGraph').onclick = () => { if (location.hash) location.hash=''; setTab('graph') };
 $('#tabList').onclick = () => { if (location.hash) location.hash=''; setTab('list') };
