@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cerveau</title>
+<meta name="theme-color" content="#16141f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Cerveau">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="https://cdn.jsdelivr.net/npm/marked@12/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/force-graph@1/dist/force-graph.min.js"></script>
+<style>
+:root{
+  --bg:#16141f; --bg2:#1e1b2b; --bg3:#2a2640; --line:#353050;
+  --txt:#e6e3f0; --muted:#9a94b5; --acc:#a78bfa; --acc2:#c4b5fd;
+  --safe-top:env(safe-area-inset-top,0px); --safe-bot:env(safe-area-inset-bottom,0px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);
+  font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+#app{position:fixed;inset:0;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:8px;padding:calc(var(--safe-top) + 10px) 14px 10px;
+  background:var(--bg2);border-bottom:1px solid var(--line);z-index:5}
+header h1{font-size:18px;margin:0;flex:1;font-weight:650;letter-spacing:.2px}
+header h1 span{color:var(--acc)}
+.ibtn{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;color:var(--muted)}
+.ibtn:hover,.ibtn:active{background:var(--bg3);color:var(--txt)}
+.ibtn svg{width:20px;height:20px}
+#status{font-size:12px;color:var(--muted);max-width:40vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+main{flex:1;position:relative;min-height:0}
+#graph{position:absolute;inset:0}
+#list{position:absolute;inset:0;overflow:auto;padding:12px 14px calc(var(--safe-bot) + 80px);display:none}
+#search{width:100%;padding:11px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg2);
+  color:var(--txt);font-size:16px;outline:none;margin-bottom:10px}
+#search:focus{border-color:var(--acc)}
+.folder{font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);margin:16px 4px 6px}
+.item{display:block;width:100%;text-align:left;padding:11px 12px;border-radius:10px;margin:2px 0}
+.item:hover,.item:active{background:var(--bg2)}
+.item small{display:block;color:var(--muted);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+nav{display:flex;background:var(--bg2);border-top:1px solid var(--line);padding-bottom:var(--safe-bot);z-index:5}
+nav button{flex:1;padding:10px 0 9px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11.5px;color:var(--muted)}
+nav button.on{color:var(--acc)}
+nav svg{width:22px;height:22px}
+#note{position:absolute;inset:0;background:var(--bg);overflow:auto;display:none;z-index:4;
+  padding:18px 18px calc(var(--safe-bot) + 90px)}
+#note .wrap{max-width:760px;margin:0 auto}
+#note .path{font-size:12.5px;color:var(--muted);margin-bottom:4px}
+#note h1.t{font-size:26px;line-height:1.25;margin:0 0 10px}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.tag{font-size:12.5px;padding:2px 9px;border-radius:99px;background:var(--bg3);color:var(--acc2)}
+.md h1{font-size:23px}.md h2{font-size:20px;margin-top:1.4em}.md h3{font-size:17px}
+.md a{color:var(--acc2)}
+.md a.wl{color:var(--acc);text-decoration:none;border-bottom:1px dashed var(--acc)}
+.md a.wl.miss{color:var(--muted);border-color:var(--muted)}
+.md code{background:var(--bg3);padding:1px 5px;border-radius:5px;font-size:.9em}
+.md pre{background:var(--bg2);padding:12px;border-radius:10px;overflow:auto}
+.md pre code{background:none;padding:0}
+.md blockquote{margin:0;padding:4px 14px;border-left:3px solid var(--acc);color:var(--muted)}
+.md table{border-collapse:collapse;display:block;overflow:auto}
+.md th,.md td{border:1px solid var(--line);padding:6px 10px}
+.md img{max-width:100%}
+.md hr{border:0;border-top:1px solid var(--line)}
+.md li input{margin-right:6px}
+.back{margin-top:26px;padding-top:12px;border-top:1px solid var(--line)}
+.back h4{margin:0 0 6px;font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.8px}
+#login{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;
+  gap:16px;padding:30px;text-align:center;z-index:6;background:var(--bg)}
+#login img{width:96px;height:96px;border-radius:22px}
+#login p{color:var(--muted);max-width:320px;margin:0}
+.btn{padding:12px 22px;border-radius:12px;background:var(--acc);color:#16141f;font-weight:650}
+.btn.ghost{background:var(--bg3);color:var(--txt)}
+#chooser{display:flex;flex-direction:column;gap:8px;width:100%;max-width:340px}
+#tip{position:absolute;left:12px;bottom:12px;font-size:12px;color:var(--muted);pointer-events:none;z-index:2}
+@media (min-width:900px){
+  body.reading #note{left:auto;width:min(46vw,720px);border-left:1px solid var(--line);box-shadow:-20px 0 40px #0006}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <button class="ibtn" id="btnBack" style="display:none" aria-label="Retour">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <h1>Cer<span>veau</span></h1>
+    <span id="status"></span>
+    <button class="ibtn" id="btnSync" aria-label="Actualiser">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-2.6-6.4L21 8"/><path d="M21 3v5h-5"/></svg></button>
+  </header>
+  <main>
+    <div id="graph"></div>
+    <div id="tip">Touche un point pour ouvrir la note</div>
+    <div id="list"><input id="search" type="search" placeholder="Rechercher une note…" autocomplete="off"><div id="items"></div></div>
+    <article id="note"><div class="wrap"></div></article>
+    <div id="login">
+      <img src="icon-192.png" alt="">
+      <h2 style="margin:0">Ton Cerveau</h2>
+      <p id="loginMsg">Connecte-toi avec ton compte Google pour lire ton dossier Cerveau. L'appli ne fait que lire, elle ne modifie rien.</p>
+      <button class="btn" id="btnLogin">Se connecter avec Google</button>
+      <div id="chooser"></div>
+    </div>
+  </main>
+  <nav>
+    <button id="tabGraph" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="2.5"/><circle cx="5" cy="6" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="18" r="2"/><path d="M10 10.5L6.5 7.3M14 10.5l3.5-3.2M10.3 13.8l-3 3.6M13.8 13.6l2.8 2.9"/></svg>Toile</button>
+    <button id="tabList"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Notes</button>
+  </nav>
+</div>
+
+<script>
+const CLIENT_ID = '593338878139-9im58o1o1pulkishaagjjhd32phvcikq.apps.googleusercontent.com';
+const SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
+const API = 'https://www.googleapis.com/drive/v3/files';
+const $ = s => document.querySelector(s);
+
+/* ---------- stockage local (cache) ---------- */
+const store = {
+  get(k, d=null){ try{ const v=localStorage.getItem(k); return v?JSON.parse(v):d }catch(e){ return d } },
+  set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)) }catch(e){} },
+  del(k){ try{ localStorage.removeItem(k) }catch(e){} }
+};
+
+let notes = [];          // {id,name,title,folder,modified,content}
+let byTitle = new Map(); // titre (minuscules) -> note
+let links = [];          // {source,target}
+let graph = null, tokenClient = null, token = store.get('tok');
+let pendingSync = false;
+
+const status = t => { $('#status').textContent = t || '' };
+
+/* ---------- connexion Google ---------- */
+function tokenValid(){ return token && token.exp > Date.now() + 60000 }
+function initGis(){
+  if (tokenClient || !window.google?.accounts?.oauth2) return !!tokenClient;
+  tokenClient = google.accounts.oauth2.initTokenClient({
+    client_id: CLIENT_ID, scope: SCOPE,
+    callback: r => {
+      if (r.error){ status('Connexion refusée'); return }
+      token = { v:r.access_token, exp: Date.now() + (r.expires_in-30)*1000 };
+      store.set('tok', token);
+      $('#login').style.display='none';
+      if (pendingSync){ pendingSync=false; sync() }
+    }
+  });
+  return true;
+}
+function login(){
+  if (!initGis()){ status('Chargement Google…'); setTimeout(login, 500); return }
+  pendingSync = true;
+  tokenClient.requestAccessToken({ prompt: store.get('everLogged') ? '' : 'consent' });
+  store.set('everLogged', true);
+}
+async function api(url){
+  const r = await fetch(url, { headers:{ Authorization:'Bearer '+token.v } });
+  if (r.status === 401){ token=null; store.del('tok'); throw new Error('auth') }
+  if (!r.ok) throw new Error('Drive '+r.status);
+  return r;
+}
+const q = s => encodeURIComponent(s);
+
+/* ---------- lecture du Drive ---------- */
+async function findRoots(){
+  const r = await api(`${API}?q=${q("name='Cerveau' and mimeType='application/vnd.google-apps.folder' and trashed=false")}&fields=files(id,name,modifiedTime,parents)&pageSize=50`);
+  return (await r.json()).files || [];
+}
+async function children(id){
+  let out=[], page='';
+  do{
+    const r = await api(`${API}?q=${q(`'${id}' in parents and trashed=false`)}&fields=nextPageToken,files(id,name,mimeType,modifiedTime)&pageSize=1000${page?'&pageToken='+page:''}`);
+    const j = await r.json(); out = out.concat(j.files||[]); page = j.nextPageToken;
+  } while(page);
+  return out;
+}
+async function countMd(id){
+  const kids = await children(id);
+  return kids.filter(f=>f.name.toLowerCase().endsWith('.md')).length + kids.filter(f=>f.mimeType.endsWith('folder')).length;
+}
+async function pickRoot(){
+  let root = store.get('root');
+  if (root) return root;
+  const roots = await findRoots();
+  if (!roots.length) throw new Error('Dossier « Cerveau » introuvable sur le Drive');
+  if (roots.length === 1){ store.set('root', roots[0].id); return roots[0].id }
+  // plusieurs dossiers « Cerveau » : on prend le plus fourni
+  const scored = await Promise.all(roots.map(async f => ({ f, n: await countMd(f.id) })));
+  scored.sort((a,b)=>b.n-a.n);
+  store.set('root', scored[0].f.id);
+  return scored[0].f.id;
+}
+async function sync(){
+  if (!tokenValid()){ showLogin(); return }
+  try{
+    status('Lecture du Drive…');
+    const rootId = await pickRoot();
+    const files = [];
+    const queue = [{ id: rootId, path: '' }];
+    while (queue.length){
+      const { id, path } = queue.shift();
+      const kids = await children(id);
+      for (const f of kids){
+        if (f.mimeType === 'application/vnd.google-apps.folder') queue.push({ id:f.id, path: path ? path+'/'+f.name : f.name });
+        else if (f.name.toLowerCase().endsWith('.md')) files.push({ ...f, folder: path });
+      }
+    }
+    const old = new Map((store.get('notes')||[]).map(n=>[n.id,n]));
+    let done = 0;
+    const result = new Array(files.length);
+    const worker = async () => {
+      while (true){
+        const i = done++; if (i >= files.length) return;
+        const f = files[i], o = old.get(f.id);
+        let content = (o && o.modified === f.modifiedTime) ? o.content : null;
+        if (content == null){ content = await (await api(`${API}/${f.id}?alt=media`)).text() }
+        result[i] = { id:f.id, name:f.name, title:f.name.replace(/\.md$/i,''), folder:f.folder, modified:f.modifiedTime, content };
+        status(`Notes : ${Math.min(done,files.length)}/${files.length}`);
+      }
+    };
+    await Promise.all(Array.from({length:6}, worker));
+    store.set('notes', result);
+    store.set('syncedAt', Date.now());
+    load(result);
+    status(result.length + ' notes · à jour');
+  }catch(e){
+    if (e.message === 'auth'){ showLogin(); return }
+    console.error(e); status(e.message);
+  }
+}
+
+/* ---------- analyse des notes ---------- */
+function parse(md){
+  let fm = {}, body = md.replace(/^﻿/, '');
+  const m = body.match(/^\\?---\s*\n([\s\S]*?)\n\\?---\s*\n?/);
+  if (m){
+    body = body.slice(m[0].length);
+    m[1].split('\n').forEach(l=>{ const k=l.match(/^\s*([\w-]+)\s*:\s*(.*)$/); if(k) fm[k[1]] = k[2].replace(/\\/g,'').trim() });
+  }
+  let tags = [];
+  if (fm.tags) tags = fm.tags.replace(/[\[\]]/g,'').split(',').map(t=>t.trim()).filter(Boolean);
+  return { fm, body, tags };
+}
+function wikiTargets(md){
+  const out = [], re = /!?\\?\[\\?\[([^\]|#\\]+)(?:#[^\]|\\]*)?(?:\\?\|[^\]\\]*)?\\?\]\\?\]/g;
+  let m; while ((m = re.exec(md))) out.push(m[1].trim());
+  return out;
+}
+function load(list){
+  notes = list || [];
+  byTitle = new Map(notes.map(n=>[n.title.toLowerCase(), n]));
+  const seen = new Set(); links = [];
+  notes.forEach(n=>{
+    n.meta = parse(n.content);
+    n.out = [...new Set(wikiTargets(n.content).map(t=>t.toLowerCase()))];
+    n.out.forEach(t=>{
+      const tgt = byTitle.get(t);
+      if (tgt && tgt !== n){
+        const k = [n.id,tgt.id].sort().join('|');
+        if (!seen.has(k)){ seen.add(k); links.push({ source:n.id, target:tgt.id }) }
+      }
+    });
+  });
+  notes.forEach(n=>{ n.back = notes.filter(o=>o!==n && o.out.includes(n.title.toLowerCase())) });
+  renderList(); renderGraph(); route();
+}
+
+/* ---------- toile ---------- */
+const palette = ['#a78bfa','#60a5fa','#34d399','#fbbf24','#f472b6','#f87171','#22d3ee','#a3e635','#fb923c','#e879f9'];
+function colorFor(folder){
+  const top = (folder||'').split('/')[0] || '·';
+  const tops = [...new Set(notes.map(n=>(n.folder||'').split('/')[0]||'·'))].sort();
+  return palette[tops.indexOf(top) % palette.length];
+}
+let hoverNode = null, hl = new Set();
+function renderGraph(){
+  if (!window.ForceGraph){ setTimeout(renderGraph, 300); return }
+  const deg = {}; links.forEach(l=>{ const s=l.source.id||l.source, t=l.target.id||l.target; deg[s]=(deg[s]||0)+1; deg[t]=(deg[t]||0)+1 });
+  const data = {
+    nodes: notes.map(n=>({ id:n.id, title:n.title, color:colorFor(n.folder), deg:deg[n.id]||0 })),
+    links: links.map(l=>({ source:l.source.id||l.source, target:l.target.id||l.target }))
+  };
+  const el = $('#graph');
+  if (!graph){
+    graph = ForceGraph()(el)
+      .backgroundColor('#16141f')
+      .nodeRelSize(4)
+      .nodeVal(n=>1 + n.deg*0.6)
+      .linkColor(l=> hl.size ? (hl.has(l.source.id) && hl.has(l.target.id) ? '#a78bfacc' : '#35305055') : '#4a4470')
+      .linkWidth(l=> hl.size && hl.has(l.source.id) && hl.has(l.target.id) ? 1.6 : 0.8)
+      .onNodeHover(n=>{ hoverNode=n; hl=new Set(); if(n){ hl.add(n.id); graph.graphData().links.forEach(l=>{ if(l.source.id===n.id) hl.add(l.target.id); if(l.target.id===n.id) hl.add(l.source.id) }) } el.style.cursor=n?'pointer':'' })
+      .onNodeClick(n=>{ location.hash = 'note/' + n.id })
+      .nodeCanvasObject((n, ctx, scale)=>{
+        const r = Math.sqrt(1 + n.deg*0.6) * 4;
+        const dim = hl.size && !hl.has(n.id);
+        ctx.beginPath(); ctx.arc(n.x, n.y, r, 0, 2*Math.PI);
+        ctx.fillStyle = dim ? '#3a3555' : n.color; ctx.fill();
+        if (n === hoverNode){ ctx.lineWidth = 2/scale; ctx.strokeStyle = '#fff'; ctx.stroke() }
+        const show = scale > 1.3 || n.deg >= 3 || hl.has(n.id);
+        if (show){
+          const fs = Math.max(11/scale, 2.5);
+          ctx.font = `${fs}px -apple-system,Segoe UI,sans-serif`;
+          ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+          ctx.fillStyle = dim ? '#5a5478' : '#d8d3ee';
+          ctx.fillText(n.title, n.x, n.y + r + 2/scale);
+        }
+      })
+      .nodePointerAreaPaint((n, color, ctx)=>{ const r=Math.sqrt(1+n.deg*0.6)*4+4; ctx.fillStyle=color; ctx.beginPath(); ctx.arc(n.x,n.y,r,0,2*Math.PI); ctx.fill() })
+      .cooldownTicks(200)
+      .onEngineStop(()=>{ if(!graph._fitted){ graph._fitted=true; graph.zoomToFit(400, 40) } });
+    graph.d3Force('charge').strength(-60);
+    graph.d3Force('link').distance(45);
+    new ResizeObserver(()=>graph.width(el.clientWidth).height(el.clientHeight)).observe(el);
+  }
+  graph._fitted = false;
+  graph.graphData(data);
+}
+
+/* ---------- liste ---------- */
+function renderList(){
+  const term = $('#search').value.trim().toLowerCase();
+  const list = notes.filter(n => !term || n.title.toLowerCase().includes(term) || n.content.toLowerCase().includes(term))
+    .sort((a,b)=> (a.folder||'').localeCompare(b.folder||'') || a.title.localeCompare(b.title));
+  let html = '', cur = null;
+  list.forEach(n=>{
+    if (n.folder !== cur){ cur = n.folder; html += `<div class="folder">${esc(cur || 'Racine')}</div>` }
+    const snip = n.meta.body.replace(/[#>*_`\[\]\\|-]/g,' ').replace(/\s+/g,' ').trim().slice(0,90);
+    html += `<button class="item" data-id="${n.id}">${esc(n.title)}<small>${esc(snip)}</small></button>`;
+  });
+  $('#items').innerHTML = html || `<p style="color:var(--muted);padding:8px">Aucune note.</p>`;
+}
+const esc = s => String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* ---------- lecture d'une note ---------- */
+function openNote(id){
+  const n = notes.find(x=>x.id===id); if (!n) return;
+  let body = n.meta.body.replace(/!?\\?\[\\?\[([^\]|#\\]+)(#[^\]|\\]*)?(?:\\?\|([^\]\\]*))?\\?\]\\?\]/g, (m, t, h, alias)=>{
+    const tgt = byTitle.get(t.trim().toLowerCase());
+    const label = esc((alias || t).trim());
+    return tgt ? `<a href="#note/${tgt.id}" class="wl">${label}</a>` : `<a class="wl miss">${label}</a>`;
+  });
+  const html = window.marked ? marked.parse(body, { gfm:true, breaks:true }) : `<pre>${esc(body)}</pre>`;
+  const tags = n.meta.tags.map(t=>`<span class="tag">#${esc(t)}</span>`).join('');
+  const back = n.back.length ? `<div class="back"><h4>Notes qui pointent ici (${n.back.length})</h4>${n.back.map(b=>`<a class="item" href="#note/${b.id}" style="text-decoration:none;color:inherit">${esc(b.title)}<small>${esc(b.folder||'Racine')}</small></a>`).join('')}</div>` : '';
+  $('#note .wrap').innerHTML = `<div class="path">${esc(n.folder || 'Racine')}</div><h1 class="t">${esc(n.title)}</h1>${tags?`<div class="tags">${tags}</div>`:''}<div class="md">${html}</div>${back}`;
+  $('#note').style.display = 'block'; $('#note').scrollTop = 0;
+  document.body.classList.add('reading'); $('#btnBack').style.display = '';
+  if (graph){ const gn = graph.graphData().nodes.find(x=>x.id===id); if (gn && innerWidth>=900) graph.centerAt(gn.x, gn.y, 600) }
+}
+function closeNote(){ $('#note').style.display='none'; document.body.classList.remove('reading'); $('#btnBack').style.display='none' }
+
+/* ---------- navigation ---------- */
+let tab = 'graph';
+function setTab(t){
+  tab = t;
+  $('#tabGraph').classList.toggle('on', t==='graph'); $('#tabList').classList.toggle('on', t==='list');
+  $('#graph').style.display = t==='graph' ? '' : 'none'; $('#tip').style.display = t==='graph' ? '' : 'none';
+  $('#list').style.display = t==='list' ? 'block' : 'none';
+}
+function route(){
+  const m = location.hash.match(/^#note\/(.+)$/);
+  if (m) openNote(m[1]); else closeNote();
+}
+function showLogin(){
+  const has = notes.length > 0;
+  $('#loginMsg').textContent = has
+    ? 'Ta session Google a expiré. Reconnecte-toi pour actualiser (tes notes déjà chargées restent lisibles).'
+    : "Connecte-toi avec ton compte Google pour lire ton dossier Cerveau. L'appli ne fait que lire, elle ne modifie rien.";
+  $('#login').style.display = 'flex';
+  if (has){
+    $('#chooser').innerHTML = '<button class="btn ghost" id="btnLater">Plus tard</button>';
+    $('#btnLater').onclick = () => { $('#login').style.display='none' };
+  } else $('#chooser').innerHTML = '';
+}
+
+$('#btnLogin').onclick = login;
+$('#btnSync').onclick = () => tokenValid() ? sync() : login();
+$('#btnBack').onclick = () => { history.length > 1 ? history.back() : (location.hash = '') };
+$('#tabGraph').onclick = () => { location.hash=''; setTab('graph') };
+$('#tabList').onclick = () => { location.hash=''; setTab('list') };
+$('#search').oninput = renderList;
+$('#items').onclick = e => { const b = e.target.closest('.item'); if (b) location.hash = 'note/' + b.dataset.id };
+addEventListener('hashchange', route);
+
+/* ---------- démarrage ---------- */
+const cached = store.get('notes');
+if (cached && cached.length){
+  load(cached);
+  const ago = Math.round((Date.now() - (store.get('syncedAt')||0)) / 60000);
+  status(cached.length + ' notes' + (ago > 1 ? ` · il y a ${ago < 60 ? ago+' min' : Math.round(ago/60)+' h'}` : ''));
+  if (tokenValid()) sync();
+} else if (tokenValid()) sync();
+else showLogin();
+addEventListener('load', initGis);
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
