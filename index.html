@@ -529,7 +529,7 @@ async function make3d(el){
 
   // lueur (bloom) sur ordinateur
   let bloom = null;
-  if (Bloom && !isTouch && store.get('bloom', true)){
+  if (Bloom && !isTouch && store.get('bloom', false)){
     try{ bloom = new Bloom(new THREE.Vector2(el.clientWidth, el.clientHeight), 0.6, 0.4, 0.32); G.postProcessingComposer().addPass(bloom) }catch(e){ bloom = null }
   }
 
